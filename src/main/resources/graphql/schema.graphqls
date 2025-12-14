@@ -1,0 +1,61 @@
+# GraphQL Schema Definition
+
+# Book type
+type Book {
+    id: ID!
+    title: String!
+    isbn: String
+    pageCount: Int
+    publishedYear: Int
+    author: Author
+}
+
+# Author type
+type Author {
+    id: ID!
+    firstName: String!
+    lastName: String!
+    email: String
+    books: [Book]
+}
+
+# Input types for mutations
+input BookInput {
+    title: String!
+    isbn: String
+    pageCount: Int
+    publishedYear: Int
+    authorId: ID
+}
+
+input AuthorInput {
+    firstName: String!
+    lastName: String!
+    email: String
+}
+
+# Query type - Read operations
+type Query {
+    # Book queries
+    allBooks: [Book]
+    bookById(id: ID!): Book
+    booksByAuthor(authorId: ID!): [Book]
+    
+    # Author queries
+    allAuthors: [Author]
+    authorById(id: ID!): Author
+}
+
+# Mutation type - Create, Update, Delete operations
+type Mutation {
+    # Book mutations
+    createBook(input: BookInput!): Book
+    updateBook(id: ID!, input: BookInput!): Book
+    deleteBook(id: ID!): Boolean
+    
+    # Author mutations
+    createAuthor(input: AuthorInput!): Author
+    updateAuthor(id: ID!, input: AuthorInput!): Author
+    deleteAuthor(id: ID!): Boolean
+}
+
