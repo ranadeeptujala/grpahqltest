@@ -34,6 +34,18 @@
             <artifactId>spring-boot-starter-graphql</artifactId>
         </dependency>
         
+        <!-- WebSocket for GraphQL Subscriptions -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-websocket</artifactId>
+        </dependency>
+        
+        <!-- Reactor Core (for Flux/Mono in subscriptions) -->
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+        </dependency>
+        
         <!-- Spring Boot Starter Data JPA -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

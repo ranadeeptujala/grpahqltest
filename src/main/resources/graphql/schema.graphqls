@@ -59,3 +59,18 @@ type Mutation {
     deleteAuthor(id: ID!): Boolean
 }
 
+# Subscription type - Real-time updates via WebSocket
+type Subscription {
+    # Notifies when a new book is created
+    bookCreated: Book
+    
+    # Notifies when any book is updated
+    bookUpdated: Book
+    
+    # Notifies when a book is deleted (returns the deleted book's ID)
+    bookDeleted: ID
+    
+    # Notifies for books by a specific author
+    booksByAuthorCreated(authorId: ID!): Book
+}
+

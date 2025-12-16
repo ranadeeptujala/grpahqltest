@@ -7,12 +7,14 @@ import com.example.graphqldemo.repository.AuthorRepository;
 import com.example.graphqldemo.repository.BookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Controller
 @RequiredArgsConstructor
@@ -32,10 +34,29 @@ public class AuthorController {
         return authorRepository.findById(id).orElse(null);
     }
 
-    // Schema mapping for nested books field
-    @SchemaMapping(typeName = "Author", field = "books")
-    public List<Book> getBooks(Author author) {
-        return bookRepository.findByAuthorId(author.getId());
+    // BatchMapping for nested books field - SOLVES N+1 PROBLEM!
+    // Instead of N queries, this batches all author IDs into ONE query
+    @BatchMapping(typeName = "Author", field = "books")
+    public Map<Author, List<Book>> getBooks(List<Author> authors) {
+        // 1. Collect all author IDs
+        List<Long> authorIds = authors.stream()
+                .map(Author::getId)
+                .collect(Collectors.toList());
+        
+        // 2. Fetch ALL books for ALL authors in ONE query
+        // SELECT * FROM books WHERE author_id IN (...)
+        List<Book> allBooks = bookRepository.findAllByAuthorIdIn(authorIds);
+        
+        // 3. Group books by author ID
+        Map<Long, List<Book>> booksByAuthorId = allBooks.stream()
+                .collect(Collectors.groupingBy(book -> book.getAuthor().getId()));
+        
+        // 4. Map each author to their books
+        return authors.stream()
+                .collect(Collectors.toMap(
+                        author -> author,
+                        author -> booksByAuthorId.getOrDefault(author.getId(), List.of())
+                ));
     }
 
     // Mutation mappings

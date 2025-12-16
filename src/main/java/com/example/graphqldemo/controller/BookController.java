@@ -5,14 +5,18 @@ import com.example.graphqldemo.entity.Author;
 import com.example.graphqldemo.entity.Book;
 import com.example.graphqldemo.repository.AuthorRepository;
 import com.example.graphqldemo.repository.BookRepository;
+import com.example.graphqldemo.service.BookEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
-import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Controller
 @RequiredArgsConstructor
@@ -20,6 +24,7 @@ public class BookController {
 
     private final BookRepository bookRepository;
     private final AuthorRepository authorRepository;
+    private final BookEventPublisher bookEventPublisher;  // For subscriptions
 
     // Query mappings
     @QueryMapping
@@ -37,13 +42,32 @@ public class BookController {
         return bookRepository.findByAuthorId(authorId);
     }
 
-    // Schema mapping for nested author field
-    @SchemaMapping(typeName = "Book", field = "author")
-    public Author getAuthor(Book book) {
-        if (book.getAuthor() == null) {
-            return null;
-        }
-        return authorRepository.findById(book.getAuthor().getId()).orElse(null);
+    // BatchMapping for nested author field - SOLVES N+1 PROBLEM!
+    // Instead of N queries, this batches all author IDs into ONE query
+    @BatchMapping(typeName = "Book", field = "author")
+    public Map<Book, Author> getAuthors(List<Book> books) {
+        // 1. Collect all unique author IDs from books
+        List<Long> authorIds = books.stream()
+                .filter(book -> book.getAuthor() != null)
+                .map(book -> book.getAuthor().getId())
+                .distinct()
+                .collect(Collectors.toList());
+        
+        // 2. Fetch ALL authors in ONE query: SELECT * FROM authors WHERE id IN (...)
+        List<Author> authors = authorRepository.findAllByIdIn(authorIds);
+        
+        // 3. Create a map of authorId -> Author for quick lookup
+        Map<Long, Author> authorMap = authors.stream()
+                .collect(Collectors.toMap(Author::getId, Function.identity()));
+        
+        // 4. Map each book to its author
+        return books.stream()
+                .collect(Collectors.toMap(
+                        Function.identity(),
+                        book -> book.getAuthor() != null 
+                                ? authorMap.getOrDefault(book.getAuthor().getId(), null)
+                                : null
+                ));
     }
 
     // Mutation mappings
@@ -61,7 +85,12 @@ public class BookController {
             book.setAuthor(author);
         }
 
-        return bookRepository.save(book);
+        Book savedBook = bookRepository.save(book);
+        
+        // 🔔 Publish event for subscriptions!
+        bookEventPublisher.publishBookCreated(savedBook);
+        
+        return savedBook;
     }
 
     @MutationMapping
@@ -78,7 +107,12 @@ public class BookController {
                         book.setAuthor(author);
                     }
 
-                    return bookRepository.save(book);
+                    Book updatedBook = bookRepository.save(book);
+                    
+                    // 🔔 Publish event for subscriptions!
+                    bookEventPublisher.publishBookUpdated(updatedBook);
+                    
+                    return updatedBook;
                 })
                 .orElse(null);
     }
@@ -87,6 +121,10 @@ public class BookController {
     public Boolean deleteBook(@Argument Long id) {
         if (bookRepository.existsById(id)) {
             bookRepository.deleteById(id);
+            
+            // 🔔 Publish event for subscriptions!
+            bookEventPublisher.publishBookDeleted(id);
+            
             return true;
         }
         return false;
